@@ -22,7 +22,6 @@ BASE = Path(__file__).resolve().parent
 
 st.markdown("""
 <style>
-
 .stApp {
     background-color: #F5F7FA;
     color: #172B4D;
@@ -57,7 +56,6 @@ h1, h2, h3 {
     color: white;
     border-radius: 8px;
 }
-
 </style>
 """, unsafe_allow_html=True)
 
@@ -76,7 +74,6 @@ def load_models():
 
 
 df = load_csv("country_year.csv")
-
 bundle = load_models()
 
 models = bundle["models"]
@@ -885,8 +882,7 @@ with analytics:
             ),
             tooltip=[
                 "Economic Indicator",
-                "Importance",
-                "Std"
+                "Importance"
             ]
         ).properties(height=300)
 
@@ -921,18 +917,29 @@ with analytics:
             "Actual vs Predicted GDP Growth — 2024"
         )
 
+        pred = predictions.copy()
+
+        pred["Residual"] = (
+            pred["Actual_GDP_Growth"]
+            - pred["Predicted_GDP_Growth"]
+        )
+
+        pred["Absolute_Error"] = (
+            pred["Residual"].abs()
+        )
+
         lower = float(min(
-            predictions["Actual_GDP_Growth"].min(),
-            predictions["Predicted_GDP_Growth"].min()
+            pred["Actual_GDP_Growth"].min(),
+            pred["Predicted_GDP_Growth"].min()
         ))
 
         upper = float(max(
-            predictions["Actual_GDP_Growth"].max(),
-            predictions["Predicted_GDP_Growth"].max()
+            pred["Actual_GDP_Growth"].max(),
+            pred["Predicted_GDP_Growth"].max()
         ))
 
         points = alt.Chart(
-            predictions
+            pred
         ).mark_circle(
             size=65,
             color="#17365D",
@@ -990,7 +997,7 @@ with analytics:
         st.subheader("Residual Distribution")
 
         residual_chart = alt.Chart(
-            predictions
+            pred
         ).mark_bar(
             color="#3B729F"
         ).encode(
@@ -1015,15 +1022,15 @@ with analytics:
         search_country = st.selectbox(
             "Filter Test Results",
             ["All Countries"] + sorted(
-                predictions["Country Name"].unique()
+                pred["Country Name"].dropna().unique()
             )
         )
 
         filtered = (
-            predictions
+            pred
             if search_country == "All Countries"
-            else predictions[
-                predictions["Country Name"]
+            else pred[
+                pred["Country Name"]
                 == search_country
             ]
         )
@@ -1176,6 +1183,8 @@ with data_tab:
         "2016–2025"
     )
 
+    # Missing values
+
     st.subheader("Missing Values Analysis")
 
     columns_to_check = features + ["GDP_Growth"]
@@ -1204,21 +1213,100 @@ with data_tab:
         hide_index=True
     )
 
+    # Descriptive statistics
+
     st.subheader("Descriptive Statistics")
 
     st.dataframe(
         df[columns_to_check].describe().round(2)
     )
 
+    # ======================================
+    # CORRELATION MATRIX - FIXED
+    # No matplotlib dependency required
+    # ======================================
+
     st.subheader("Correlation Matrix")
 
     corr = df[columns_to_check].corr()
 
-    st.dataframe(
-        corr.style
-        .background_gradient(cmap="RdBu")
-        .format("{:.3f}")
+    st.dataframe(corr.round(3))
+
+    # Correlation heatmap using Altair
+
+    corr_long = (
+        corr.rename_axis("Variable 1")
+        .reset_index()
+        .melt(
+            id_vars="Variable 1",
+            var_name="Variable 2",
+            value_name="Correlation"
+        )
     )
+
+    heatmap = alt.Chart(
+        corr_long
+    ).mark_rect().encode(
+        x=alt.X(
+            "Variable 1:N",
+            title=None
+        ),
+        y=alt.Y(
+            "Variable 2:N",
+            title=None
+        ),
+        color=alt.Color(
+            "Correlation:Q",
+            scale=alt.Scale(
+                domain=[-1, 0, 1],
+                range=[
+                    "#B91C1C",
+                    "#FFFFFF",
+                    "#17365D"
+                ]
+            )
+        ),
+        tooltip=[
+            "Variable 1",
+            "Variable 2",
+            alt.Tooltip(
+                "Correlation:Q",
+                format=".3f"
+            )
+        ]
+    )
+
+    heatmap_text = alt.Chart(
+        corr_long
+    ).mark_text(
+        fontSize=11
+    ).encode(
+        x="Variable 1:N",
+        y="Variable 2:N",
+        text=alt.Text(
+            "Correlation:Q",
+            format=".2f"
+        ),
+        color=alt.condition(
+            "abs(datum.Correlation) > 0.6",
+            alt.value("white"),
+            alt.value("#172B4D")
+        )
+    )
+
+    st.altair_chart(
+        (heatmap + heatmap_text).properties(
+            height=400
+        ),
+        use_container_width=True
+    )
+
+    st.caption(
+        "Correlation measures linear association, "
+        "not causality. Each pair uses available observations."
+    )
+
+    # Explore dataset
 
     st.subheader("Explore Dataset")
 
@@ -1351,6 +1439,18 @@ with methodology:
         color="#17365D"
     )
 
+    st.subheader("Missing Values Treatment")
+
+    st.markdown("""
+    - At least four of the six economic indicators
+      must be available.
+    - At least one original predictor must be available.
+    - Remaining missing predictors are handled
+      through median imputation.
+    - Imputation is fitted using the respective
+      training sample.
+    """)
+
     st.subheader("Machine Learning Algorithms")
 
     st.markdown("""
@@ -1368,8 +1468,25 @@ with methodology:
     **RMSE:** Prediction error that gives greater
     weight to large errors.
 
-    **R-squared:** Measures performance relative
-    to predicting the evaluation sample mean.
+    **R-squared:** Measures predictive performance
+    relative to the evaluation sample mean.
+    """)
+
+    st.subheader("Key Research Findings")
+
+    st.markdown("""
+    - Random Forest with six predictors achieved
+      the lowest validation RMSE.
+    - Additional features improved Random Forest's
+      validation RMSE by approximately 6.81%.
+    - Imports ranked highest in the saved
+      permutation feature importance results.
+    - XGBoost showed the largest training-validation
+      RMSE gap.
+    - Forecasting errors were relatively high
+      during the pandemic period.
+    - Overall out-of-sample predictive power
+      remains limited.
     """)
 
     st.subheader("Research Limitations")
@@ -1382,6 +1499,7 @@ with methodology:
     - Potential revisions in historical economic data.
     - Predictive relationships do not establish causality.
     - Historical simulations are not fully real-time forecasts.
+    - What-if analysis does not estimate causal policy effects.
     """)
 
     st.subheader("Data Source")
@@ -1411,5 +1529,3 @@ st.caption(
 st.caption(
     "Designed for educational and research purposes."
 )
-altair
-matplotlib
