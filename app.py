@@ -228,3 +228,42 @@ st.caption(
     "Problem Solving with Data Science — "
     "Academic Research Project"
 )
+# Research Analytics
+
+st.divider()
+st.header("Research Analytics")
+
+tab1, tab2, tab3, tab4 = st.tabs([
+    "Model Comparison",
+    "Feature Importance",
+    "Actual vs Predicted",
+    "Rolling Evaluation"
+])
+
+with tab1:
+    st.subheader("Machine Learning Model Comparison")
+
+    results = pd.read_csv(BASE / "test_results.csv")
+
+    st.dataframe(results, hide_index=True)
+
+with tab2:
+    st.subheader("Economic Feature Importance")
+
+    importance = pd.read_csv(BASE / "feature_importance.csv")
+
+    st.dataframe(importance, hide_index=True)
+
+with tab3:
+    st.subheader("Actual vs Predicted GDP Growth")
+
+    predictions = pd.read_csv(BASE / "test_predictions.csv")
+
+    st.dataframe(predictions, hide_index=True)
+
+with tab4:
+    st.subheader("Rolling Forecast Evaluation")
+
+    rolling = pd.read_csv(BASE / "rolling_results.csv")
+
+    st.dataframe(rolling, hide_index=True)
